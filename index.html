@@ -3313,9 +3313,9 @@ function q77BuildDoc() {
 
   /* ── 1. 인터넷·TV ── */
   var comp = [];
-  if (D.netPrice > 0) comp.push('인터넷 ' + fmt(D.netNc));
-  if (D.tvPrice > 0) comp.push('TV ' + fmt(D.tvNc));
-  if (D.extraTv > 0) comp.push('추가TV ' + D.extraTvCnt + '대 ' + fmt(D.extraTv));
+  if (D.netPrice > 0) comp.push('인터넷 ' + fmt(v71Amt(D.netNc)));
+  if (D.tvPrice > 0) comp.push('TV ' + fmt(v71Amt(D.tvNc)));
+  if (D.extraTv > 0) comp.push('추가TV ' + D.extraTvCnt + '대 ' + fmt(v71Amt(D.extraTv)));
   var wired = '';
   wired += q77Row('인터넷·TV 기준 요금', q77Money(D.netNcOrig), { vs: '14px', lc: '#0F172A', pad: '5px 9px' });
   if (comp.length) wired += '<div style="font-size:9.5px;font-weight:800;color:#94A3B8;text-align:right;padding:0 9px 5px;">' + comp.join(' · ') + ' (3년 약정 전 기준)</div>';
