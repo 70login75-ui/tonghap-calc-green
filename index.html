@@ -111,6 +111,19 @@
 
   .toast { position: fixed; bottom: 82px; left: 50%; transform: translateX(-50%); background: rgba(17,24,39,0.92); color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 12.5px; font-weight: 700; display: none; z-index: 50; white-space: nowrap; }
   .hide { display: none !important; }
+  /* ── V7.7 인쇄 · PDF 견적서 ───────────────────────────────── */
+  #quotePrintRoot { display: none; }
+  body.q-capture #quotePrintRoot { display: block; position: absolute; top: 0; left: 0; width: 794px; z-index: 99999; background: #fff; }
+  #quotePrintRoot .qdoc { width: 794px; min-height: 1120px; box-sizing: border-box; padding: 38px 42px 30px; background: #fff; color: #0F172A;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Nanum Gothic', sans-serif; display: flex; flex-direction: column;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @media print {
+    @page { size: A4 portrait; margin: 8mm; }
+    html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+    body > * { display: none !important; }
+    body > #quotePrintRoot { display: block !important; position: static !important; width: 100% !important; z-index: auto !important; }
+    #quotePrintRoot .qdoc { width: 100% !important; min-height: 0 !important; padding: 0 !important; box-shadow: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -123,7 +136,7 @@
           <div class="brand-sub">인터넷·TV·유심 요금·결합 계산기</div>
         </div>
       </div>
-      <div class="ver-pill">제작자 손영곤 V7.6</div>
+      <div class="ver-pill">제작자 손영곤 V7.7</div>
     </div>
     <div class="tabs">
       <button class="tab on" onclick="switchTab('calc', this)">인터넷·TV·유심</button>
@@ -199,6 +212,10 @@
         <button class="btn-sub" style="padding:7px 4px;font-size:11px;border-color:#7C3AED;color:#6D28D9;background:#F3EEFF;border-radius:9px;" id="loadQuoteBtn" onclick="openQuoteModal('load')">📂 상담내역 불러오기 (0)</button>
       </div>
       <button class="btn-sub" style="width:100%;margin-top:6px;padding:8px 4px;font-size:11.5px;border-color:#2563EB;color:#1D4ED8;background:#EFF6FF;border-radius:9px;" onclick="sendQuoteToCrm()">📋 통합고객관리로 바로 등록</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
+        <button class="btn-sub" style="padding:8px 4px;font-size:11.5px;border-color:#334155;color:#0F172A;background:#F1F5F9;border-radius:9px;" onclick="printQuote()">🖨️ 바로 인쇄</button>
+        <button class="btn-sub" style="padding:8px 4px;font-size:11.5px;border-color:#00A651;color:#00803E;background:#E8FBF0;border-radius:9px;" onclick="saveQuotePdf()">📄 PDF 저장</button>
+      </div>
 
       <!-- 기존 V7.0 요약 블록: 계산 스크립트가 그대로 참조하므로 숨김 유지(화면에는 안 보임) -->
       <div id="v71Legacy" style="display:none !important;" aria-hidden="true">
@@ -2222,6 +2239,38 @@ function recalc() {
     });
   } catch (e) { console.error('compact card error', e); }
 
+  /* ── V7.7 인쇄·PDF 견적서용 데이터 스냅샷 (계산 결과만 옮겨 둔다) ── */
+  try {
+    window._quoteData = {
+      carrier: c.name,
+      netLabel: String(netObj.label || '').replace(/\s*\([^)]*\)\s*$/, ''),
+      netPrice: netObj.price, netNc: ncOf(netObj),
+      tvLabel: String(tvObj.label || '').replace(/\s*\([^)]*\)\s*$/, ''),
+      tvPrice: tvObj.price, tvNc: ncOf(tvObj),
+      wifi: wifi,
+      wifiName: (wifi > 0 ? String(wifiLabelOf(state.carrier, wifiKey)).replace(/\s*\([^)]*\)/g, '').replace(/^(?:KT|SKB|SKT|LG U\+|스카이라이프)\s*/, '').replace(/^WiFi\s*/, '') : ''),
+      settopAdd: settopAdd,
+      settopName: (settopAdd > 0 ? String(settopObj.label || '').replace(/\s*\([^)]*\)\s*$/, '').replace(/^지니\s*TV\s*셋톱박스\s*/, '').replace(/^U\+tv\s*/, '') : ''),
+      extraTvCnt: extraTvCnt, extraTv: extraTv, extraTvUnit: extraTvUnit,
+      netNcOrig: netNcOrig, netTvOrig: netTvOrig, netTvDisc: netTvDisc, netTvFinal: netTvFinal,
+      contractDisc: contractDisc,
+      discParts: allPartObjs.map(function (p) { return { label: p.label, amt: p.amt }; }),
+      wiredFinal: wiredFinal,
+      usimSubtotal: usimSubtotal,
+      usimMode: (state.carrier === 'KT' && (document.getElementById('ktMode') || {}).value === 'single') ? '싱글결합' : ((state.carrier === 'KT' && (document.getElementById('ktMode') || {}).value === 'premium') ? '프리미엄결합' : (isAssignMode() ? '지정할인' : '각각할인')),
+      usimRows: (window._sumUsimRows || []).map(function (r) {
+        return { idx: r.idx, orig: r.orig, disc: r.disc, pay: r.pay, planName: r.planName, parts: (r.parts || []).slice() };
+      }),
+      welfareType: wType,
+      welfareMob: welfareMobTotal,
+      welfareWired: (useWelfareWired ? welfareWiredDisc : 0),
+      affDisc: state.affDisc,
+      totalBeforeAff: totalBeforeAff, totalMonthly: totalMonthly, totalDisc: totalDisc,
+      installText: instObj.text, installAmt: instObj.amt,
+      gift: gift, realMonthly: realMonthly
+    };
+  } catch (e) { console.warn('quote snapshot', e); }
+
   state.lastResult = {
     carrier: c.name, years, netLabel: netObj.label, tvLabel: (tvObj.price > 0 ? `${tvObj.label} + ${settopObj.label}` : tvObj.label) + (extraTv > 0 ? ` (+추가TV ${extraTvCnt}대 ${fmt(extraTv)}원)` : ''),
     wifiLabel: wifiLabelOf(state.carrier, wifiKey), wifiFee: wifi,
@@ -3169,5 +3218,323 @@ document.addEventListener('DOMContentLoaded', () => {
 })();
 </script>
 <!-- TH_ACCESS_END -->
+<!-- ══════════ V7.7 견적서 인쇄 · PDF ══════════ -->
+<div id="quotePrintRoot" aria-hidden="true"></div>
+<script>
+/* ════════════════════════════════════════════════════════════════
+   V7.7 — 견적서 인쇄 / PDF 저장
+   · 🖨️ 바로 인쇄 : A4 1장 고객용 견적서 DOM을 만들어 window.print()
+   · 📄 PDF 저장  : html2canvas + jsPDF 로 같은 견적서를 한글 그대로 PDF 저장
+   계산 로직·요금·결합·카드·VAT 토글은 건드리지 않고, recalc()가 남긴
+   window._quoteData 스냅샷만 그대로 옮겨 그린다.
+   ════════════════════════════════════════════════════════════════ */
+var Q77_ACCENT = '#00A651';
+var Q77_ACCENT_SOFT = '#E8FBF0';
+var Q77_ACCENT_LINE = '#BBF7D0';
+var Q77_WELFARE = {
+  pension: '기초연금수급자',
+  merit: '국가유공자·장애인',
+  basic_med: '생계·의료급여 수급자',
+  basic_edu: '주거·교육급여·차상위'
+};
+var Q77_H2C = [
+  'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+  'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js',
+  'https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js'
+];
+var Q77_JSPDF = [
+  'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+  'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js',
+  'https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js'
+];
+
+function q77Num(v) { return Math.round(Number(v) || 0); }
+function q77Money(v) { return fmt(v71Amt(v)) + '원'; }
+function q77Split(total) {
+  var t = q77Num(total), s = Math.round(t / 1.1), v = t - s;
+  return '부가세 미포함 ' + fmt(s) + '원 + 부가세 ' + fmt(v) + '원 = 부가세 포함 ' + fmt(t) + '원';
+}
+function q77Stamp() {
+  var d = new Date(Date.now() + 9 * 3600 * 1000);
+  var s = d.toISOString();
+  return { day: s.slice(0, 10), min: s.slice(0, 16).replace('T', ' '), file: s.slice(0, 10).replace(/-/g, '') };
+}
+
+/* 한 줄(라벨 · 금액) */
+function q77Row(label, value, o) {
+  o = o || {};
+  var pad = o.pad || '4px 9px';
+  var bg = o.bg ? 'background:' + o.bg + ';' : '';
+  var bt = o.bt ? 'border-top:1px solid #E2E8F0;' : '';
+  var ind = o.ind ? 'padding-left:20px;' : '';
+  return '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:' + pad + ';' + bg + bt + '">' +
+    '<span style="' + ind + 'font-size:' + (o.ls || '11.5px') + ';font-weight:900;color:' + (o.lc || '#334155') + ';white-space:nowrap;">' + label + '</span>' +
+    '<span style="font-size:' + (o.vs || '12px') + ';font-weight:900;color:' + (o.vc || '#0F172A') + ';white-space:nowrap;">' + value + '</span>' +
+    '</div>';
+}
+
+/* A4 1장 고객용 견적서 HTML */
+function q77BuildDoc() {
+  if (!window._quoteData) { try { recalc(); } catch (e) {} }
+  var D = window._quoteData;
+  if (!D) throw new Error('견적 데이터가 없습니다.');
+  var out = (typeof v71VatOutMode === 'function') ? v71VatOutMode() : false;
+  var st = q77Stamp();
+  var vatBadge = out ? 'VAT 미포함' : 'VAT 포함';
+  var vatUnit = out ? '부가세 미포함 기준' : '부가세 포함 기준';
+
+  /* ── 요약 타일 ── */
+  function tile(label, value, strong) {
+    var bg = strong ? Q77_ACCENT : '#F8FAFC';
+    var bd = strong ? Q77_ACCENT : '#E2E8F0';
+    var lc = strong ? 'rgba(255,255,255,0.82)' : '#64748B';
+    var vc = strong ? '#FFFFFF' : '#0F172A';
+    return '<div style="background:' + bg + ';border:1px solid ' + bd + ';border-radius:10px;padding:9px 10px;">' +
+      '<div style="font-size:9.5px;font-weight:900;color:' + lc + ';white-space:nowrap;letter-spacing:-0.2px;">' + label + '</div>' +
+      '<div style="font-size:' + (strong ? '20px' : '15px') + ';font-weight:900;color:' + vc + ';letter-spacing:-0.7px;margin-top:3px;white-space:nowrap;">' + value + '</div>' +
+      '</div>';
+  }
+
+  /* ── 선택 상품 ── */
+  var info = [];
+  if (D.netPrice > 0) info.push(['인터넷', D.netLabel]);
+  else info.push(['인터넷', '미선택']);
+  info.push(['TV', D.tvPrice > 0 ? D.tvLabel : '미선택']);
+  info.push(['와이파이', D.wifi > 0 ? (D.wifiName || '신청') : '미신청']);
+  info.push(['셋톱박스', D.settopAdd > 0 ? (D.settopName || '신청') : '미신청']);
+  if (D.extraTvCnt > 0) info.push(['추가 TV', D.extraTvCnt + '대 · ' + q77Money(D.extraTv)]);
+  info.push(['유심', (D.usimRows || []).length + '회선 · ' + (D.usimMode || '각각할인')]);
+  var infoHtml = info.map(function (p) {
+    return '<div style="display:flex;align-items:baseline;gap:6px;min-width:0;">' +
+      '<span style="font-size:9.5px;font-weight:900;color:#94A3B8;white-space:nowrap;min-width:44px;">' + p[0] + '</span>' +
+      '<span style="font-size:11px;font-weight:900;color:#1E293B;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + p[1] + '</span>' +
+      '</div>';
+  }).join('');
+
+  /* ── 1. 인터넷·TV ── */
+  var comp = [];
+  if (D.netPrice > 0) comp.push('인터넷 ' + fmt(D.netNc));
+  if (D.tvPrice > 0) comp.push('TV ' + fmt(D.tvNc));
+  if (D.extraTv > 0) comp.push('추가TV ' + D.extraTvCnt + '대 ' + fmt(D.extraTv));
+  var wired = '';
+  wired += q77Row('인터넷·TV 기준 요금', q77Money(D.netNcOrig), { vs: '14px', lc: '#0F172A', pad: '5px 9px' });
+  if (comp.length) wired += '<div style="font-size:9.5px;font-weight:800;color:#94A3B8;text-align:right;padding:0 9px 5px;">' + comp.join(' · ') + ' (3년 약정 전 기준)</div>';
+  var parts = D.discParts || [];
+  if (parts.length) {
+    parts.forEach(function (p, i) {
+      wired += q77Row(p.label, '-' + q77Money(p.amt), { ind: true, vc: '#DC2626', lc: (i === 0 ? '#0F172A' : '#047857'), ls: (i === 0 ? '11.5px' : '11px') });
+    });
+  } else {
+    wired += q77Row('적용된 할인 없음', '0원', { ind: true, lc: '#94A3B8', vc: '#94A3B8' });
+  }
+  wired += q77Row('인터넷·TV 실 청구', q77Money(D.netTvFinal), { bt: true, vs: '14px', vc: Q77_ACCENT, pad: '6px 9px' });
+  wired += q77Row('와이파이' + (D.wifi > 0 && D.wifiName ? ' · ' + D.wifiName : ''), q77Money(D.wifi), { lc: D.wifi > 0 ? '#334155' : '#94A3B8', vc: D.wifi > 0 ? '#0F172A' : '#94A3B8' });
+  wired += q77Row('셋톱박스' + (D.settopAdd > 0 && D.settopName ? ' · ' + D.settopName : ''), q77Money(D.settopAdd), { lc: D.settopAdd > 0 ? '#334155' : '#94A3B8', vc: D.settopAdd > 0 ? '#0F172A' : '#94A3B8' });
+  wired += q77Row('① 유선 소계', q77Money(D.wiredFinal), { bt: true, bg: '#F1F5F9', vs: '15px', vc: Q77_ACCENT, pad: '7px 9px' });
+  wired += '<div style="font-size:9.5px;font-weight:800;color:#64748B;text-align:right;padding:4px 9px 0;">' + q77Split(D.wiredFinal) + '</div>';
+
+  /* ── 2. 유심 · 복지 · 설치비 · 제휴카드 ── */
+  var rows = D.usimRows || [];
+  var usim = '';
+  if (rows.length) {
+    usim = '<table style="width:100%;border-collapse:collapse;table-layout:fixed;">' +
+      '<thead><tr style="background:#F8FAFC;">' +
+      '<th style="width:46%;text-align:left;font-size:9.5px;font-weight:900;color:#64748B;padding:5px 9px;border-bottom:1px solid #E2E8F0;">회선 · 요금제</th>' +
+      '<th style="width:16%;text-align:right;font-size:9.5px;font-weight:900;color:#64748B;padding:5px 4px;border-bottom:1px solid #E2E8F0;">정가</th>' +
+      '<th style="width:18%;text-align:right;font-size:9.5px;font-weight:900;color:#64748B;padding:5px 4px;border-bottom:1px solid #E2E8F0;">할인</th>' +
+      '<th style="width:20%;text-align:right;font-size:9.5px;font-weight:900;color:#64748B;padding:5px 9px;border-bottom:1px solid #E2E8F0;">실납부</th>' +
+      '</tr></thead><tbody>';
+    rows.forEach(function (r) {
+      var nm = r.planName ? r.planName : '요금제 미선택';
+      var pt = (r.parts && r.parts.length) ? r.parts.map(function (t) { return v71VatText(String(t)); }).join(' · ') : '';
+      usim += '<tr>' +
+        '<td style="padding:4px 9px;border-bottom:1px solid #F1F5F9;vertical-align:top;">' +
+        '<div style="font-size:11px;font-weight:900;color:#1E293B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + (r.idx + 1) + '회선 <span style="font-weight:800;color:#475569;">' + nm + '</span></div>' +
+        (pt ? '<div style="font-size:9px;font-weight:800;color:#059669;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + pt + '</div>' : '') +
+        '</td>' +
+        '<td style="padding:4px 4px;border-bottom:1px solid #F1F5F9;text-align:right;font-size:11px;font-weight:900;color:#334155;white-space:nowrap;">' + q77Money(r.orig) + '</td>' +
+        '<td style="padding:4px 4px;border-bottom:1px solid #F1F5F9;text-align:right;font-size:11px;font-weight:900;color:#DC2626;white-space:nowrap;">' + (r.disc > 0 ? '-' + q77Money(r.disc) : '0원') + '</td>' +
+        '<td style="padding:4px 9px;border-bottom:1px solid #F1F5F9;text-align:right;font-size:11.5px;font-weight:900;color:#0F172A;white-space:nowrap;">' + q77Money(r.pay) + '</td>' +
+        '</tr>';
+    });
+    usim += '</tbody></table>';
+    usim += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:6px 9px;background:#F1F5F9;">' +
+      '<span style="font-size:11.5px;font-weight:900;color:#334155;">② 유심 소계</span>' +
+      '<span style="font-size:14px;font-weight:900;color:' + Q77_ACCENT + ';">' + q77Money(D.usimSubtotal) + '</span></div>';
+    usim += '<div style="font-size:9.5px;font-weight:800;color:#64748B;text-align:right;padding:4px 9px 0;">' + q77Split(D.usimSubtotal) + '</div>';
+  } else {
+    usim = '<div style="padding:9px;font-size:11px;font-weight:800;color:#94A3B8;">등록된 유심 회선이 없습니다.</div>';
+  }
+
+  var etc = '';
+  if (D.welfareType && D.welfareType !== 'none') {
+    var wtxt = '-' + q77Money(D.welfareMob);
+    if (D.welfareWired > 0) wtxt += ' <span style="font-size:9px;font-weight:800;color:#64748B;">(인터넷·TV -' + q77Money(D.welfareWired) + ')</span>';
+    etc += q77Row('복지 감면 · ' + (Q77_WELFARE[D.welfareType] || '복지'), wtxt, { vc: '#DC2626', bt: true });
+  } else {
+    etc += q77Row('복지 감면', '미적용', { lc: '#94A3B8', vc: '#94A3B8', bt: true });
+  }
+  var instTxt = String(D.installText || '').replace(/\s*\([^)]*\)\s*$/, '');
+  etc += q77Row('설치비', (D.installAmt > 0 ? q77Money(D.installAmt) : '0원') +
+    ' <span style="font-size:9px;font-weight:800;color:#64748B;">' + (instTxt || '미선택') + '</span>');
+  etc += q77Row('제휴카드 할인', D.affDisc > 0 ? '-' + q77Money(D.affDisc) : '미적용',
+    D.affDisc > 0 ? { vc: '#DC2626' } : { lc: '#94A3B8', vc: '#94A3B8' });
+
+  var giftLine = '';
+  if (D.gift > 0) {
+    giftLine = '<div style="margin-top:8px;background:' + Q77_ACCENT_SOFT + ';border:1px solid ' + Q77_ACCENT_LINE + ';border-radius:8px;padding:7px 10px;font-size:10.5px;font-weight:900;color:#5B21B6;">' +
+      '현금지원 ' + q77Money(D.gift) + ' <span style="font-weight:800;color:#6D28D9;">(실 체감 월 ' + q77Money(D.realMonthly) + ')</span></div>';
+  }
+
+  return '<div class="qdoc">' +
+    /* 헤더 */
+    '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;border-bottom:3px solid ' + Q77_ACCENT + ';padding-bottom:11px;">' +
+      '<div>' +
+        '<div style="display:flex;align-items:center;gap:8px;">' +
+          '<span style="display:inline-block;width:6px;height:21px;background:' + Q77_ACCENT + ';border-radius:3px;"></span>' +
+          '<span style="font-size:20px;font-weight:900;letter-spacing:-0.8px;color:#0F172A;">통합 INTERNET</span>' +
+          '<span style="font-size:11px;font-weight:900;color:#FFFFFF;background:' + Q77_ACCENT + ';border-radius:999px;padding:3px 9px;">통신비 견적서</span>' +
+        '</div>' +
+        '<div style="font-size:11px;font-weight:800;color:#64748B;margin-top:5px;padding-left:14px;">3년 약정 · 인터넷·TV + 휴대폰(유심) 결합 기준</div>' +
+      '</div>' +
+      '<div style="text-align:right;flex-shrink:0;">' +
+        '<div style="font-size:9.5px;font-weight:900;color:#94A3B8;">견적 일시</div>' +
+        '<div style="font-size:12px;font-weight:900;color:#334155;margin-top:1px;">' + st.min + '</div>' +
+        '<div style="display:inline-block;margin-top:6px;font-size:10px;font-weight:900;color:#5B21B6;background:' + Q77_ACCENT_SOFT + ';border:1px solid ' + Q77_ACCENT_LINE + ';border-radius:6px;padding:2px 8px;">' + vatBadge + '</div>' +
+      '</div>' +
+    '</div>' +
+
+    /* 요약 */
+    '<div style="display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:7px;margin-top:13px;">' +
+      tile('월 예상청구금액', q77Money(D.totalMonthly), true) +
+      tile('총할인금액', (D.totalDisc > 0 ? '-' + q77Money(D.totalDisc) : '0원')) +
+      tile('① 유선 소계', q77Money(D.wiredFinal)) +
+      tile('② 유심 소계', q77Money(D.usimSubtotal)) +
+    '</div>' +
+    '<div style="font-size:9.5px;font-weight:800;color:#94A3B8;text-align:right;margin-top:4px;">' + vatUnit + ' · 총할인금액은 3년 약정 전 기준 요금 대비</div>' +
+
+    /* 선택 상품 */
+    '<div style="margin-top:11px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:9px;padding:8px 10px;display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;">' +
+      '<div style="grid-column:1/-1;font-size:10px;font-weight:900;color:' + Q77_ACCENT + ';margin-bottom:2px;">' + (D.carrier || '') + ' 선택 상품</div>' +
+      infoHtml +
+    '</div>' +
+
+    /* 1. 인터넷·TV */
+    '<div style="margin-top:13px;">' +
+      '<div style="display:flex;align-items:center;gap:7px;margin-bottom:4px;">' +
+        '<span style="font-size:12.5px;font-weight:900;color:' + Q77_ACCENT + ';">1. 인터넷·TV 내역</span>' +
+        '<span style="flex:1;height:1px;background:#E2E8F0;"></span>' +
+        '<span style="font-size:9.5px;font-weight:900;color:#64748B;">3년 약정</span>' +
+      '</div>' +
+      '<div style="border:1px solid #E2E8F0;border-radius:9px;overflow:hidden;">' + wired + '</div>' +
+    '</div>' +
+
+    /* 2. 유심·복지·설치비·카드 */
+    '<div style="margin-top:12px;">' +
+      '<div style="display:flex;align-items:center;gap:7px;margin-bottom:4px;">' +
+        '<span style="font-size:12.5px;font-weight:900;color:' + Q77_ACCENT + ';">2. 휴대폰(유심) · 복지 · 설치비 · 제휴카드</span>' +
+        '<span style="flex:1;height:1px;background:#E2E8F0;"></span>' +
+      '</div>' +
+      '<div style="border:1px solid #E2E8F0;border-radius:9px;overflow:hidden;">' + usim + etc + '</div>' +
+      giftLine +
+    '</div>' +
+
+    /* 하단 안내 */
+    '<div style="margin-top:auto;padding-top:13px;">' +
+      '<div style="border-top:1px solid #E2E8F0;padding-top:9px;font-size:9.5px;font-weight:800;color:#475569;line-height:1.55;">' +
+        '· 3년 약정 기준 예상 금액이며, 제휴카드 전월실적 조건은 별도 확인됩니다.<br>' +
+        '· 실제 청구 금액은 통신사 심사·설치 환경과 프로모션 기간에 따라 달라질 수 있습니다.' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;font-size:9.5px;font-weight:900;color:#94A3B8;">' +
+        '<span>통합 INTERNET · 통신비 케어 상담 · 견적일 ' + st.day + '</span>' +
+        '<span>통합 통신비서 V7.7</span>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+/* 인쇄용 DOM 채우기 */
+function q77Prepare() {
+  try { recalc(); } catch (e) {}
+  var root = document.getElementById('quotePrintRoot');
+  if (!root) throw new Error('인쇄 영역을 찾을 수 없습니다.');
+  root.innerHTML = q77BuildDoc();
+  return root;
+}
+
+/* 🖨️ 바로 인쇄 */
+function printQuote() {
+  try {
+    q77Prepare();
+    window.print();
+  } catch (e) {
+    console.error('인쇄 실패', e);
+    alert('인쇄 화면을 열 수 없습니다. 잠시 후 다시 시도해 주세요.');
+  }
+}
+
+/* CDN 스크립트 순차 로드 */
+function q77Load(list) {
+  return new Promise(function (resolve, reject) {
+    var i = 0;
+    function next() {
+      if (i >= list.length) { reject(new Error('스크립트를 불러오지 못했습니다.')); return; }
+      var s = document.createElement('script');
+      s.src = list[i++];
+      s.async = true;
+      s.onload = function () { resolve(true); };
+      s.onerror = function () { s.remove(); next(); };
+      document.head.appendChild(s);
+    }
+    next();
+  });
+}
+
+/* 📄 PDF 저장 */
+function saveQuotePdf() {
+  var root;
+  try {
+    root = q77Prepare();
+  } catch (e) {
+    console.error(e); alert('견적서를 만들 수 없습니다.'); return;
+  }
+  showToast('📄 PDF 견적서를 만드는 중…');
+  var chain = Promise.resolve();
+  if (!window.html2canvas) chain = chain.then(function () { return q77Load(Q77_H2C); });
+  chain = chain.then(function () {
+    if (!window.jspdf) return q77Load(Q77_JSPDF);
+  }).then(function () {
+    var docEl = root.querySelector('.qdoc');
+    if (!docEl) throw new Error('견적서 본문이 없습니다.');
+    var scrollY = window.scrollY || window.pageYOffset || 0;
+    document.body.classList.add('q-capture');
+    window.scrollTo(0, 0);
+    return new Promise(function (res) { setTimeout(res, 120); })
+      .then(function () {
+        return html2canvas(docEl, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+      })
+      .then(function (canvas) {
+        document.body.classList.remove('q-capture');
+        window.scrollTo(0, scrollY);
+        var pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+        var pw = 210, ph = 297;
+        var iw = pw, ih = canvas.height * iw / canvas.width;
+        if (ih > ph) { iw = iw * ph / ih; ih = ph; }
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', (pw - iw) / 2, 0, iw, ih, undefined, 'FAST');
+        var name = '통신비_견적서_' + q77Stamp().file + '.pdf';
+        pdf.save(name);
+        showToast('✅ PDF 저장 완료 · ' + name);
+      })
+      .catch(function (err) {
+        document.body.classList.remove('q-capture');
+        window.scrollTo(0, scrollY);
+        throw err;
+      });
+  }).catch(function (err) {
+    console.error('PDF 저장 실패', err);
+    showToast('PDF 저장 실패 — 🖨️ 바로 인쇄로 저장해 주세요');
+  });
+}
+</script>
 </body>
 </html>
